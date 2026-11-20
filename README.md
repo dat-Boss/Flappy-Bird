@@ -15,14 +15,13 @@ Bay bằng **Space**, **click chuột** hoặc **chạm màn hình**. Phím **M*
 | `Assets/` | Project Unity gốc (scripts C#, scene, prefab, sprite) |
 | `docs/`   | Bản web (HTML5 Canvas + JavaScript), được GitHub Pages phục vụ |
 
-Bản web port lại đúng logic trong `Assets/Scripts`:
+Bản web port lại logic trong `Assets/Scripts` (chim chịu trọng lực và nhảy, ống chạy sang trái và sinh ở độ cao ngẫu nhiên, +1 điểm khi qua khe, Game Over và chơi lại), với vài thay đổi:
 
-- `BirdScript` → trọng lực `9.81 × 4.5`, lực nhảy `20`
-- `PipeMoveScript` → ống chạy sang trái với tốc độ `5`
-- `PipeSpawnScript` → sinh ống mỗi `2` giây, độ cao ngẫu nhiên
-- `PipeMiddleScript` / `LogicScript` → +1 điểm khi bay qua khe, màn hình Game Over và nút chơi lại
+- **Chim mới** tự vẽ bằng canvas (thân xanh ngọc, mào hồng, cánh vỗ động, mắt chéo khi thua)
+- **Khó hơn bản Unity:** ống chạy nhanh hơn (7 thay vì 5) và tăng dần theo điểm tới 11, khe hẹp hơn, trọng lực nặng hơn
+- Kỷ lục lưu trên trình duyệt, âm thanh, mây chạy nền, chơi được trên điện thoại
 
-Bản web có thêm: kỷ lục được lưu trên trình duyệt, âm thanh, mây chạy nền, chim nghiêng theo vận tốc và chơi được trên điện thoại.
+Muốn chỉnh độ khó, sửa object `CFG` ở đầu phần `<script>` trong `docs/index.html`.
 
 ## Chạy ở máy
 

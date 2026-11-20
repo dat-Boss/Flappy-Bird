@@ -107,18 +107,20 @@
   const CFG = {
     viewH: 26.84,          // orthographic size 13.42 * 2
     minViewW: 18,          // để màn hình dọc (điện thoại) vẫn chơi được
-    gravity: 9.81 * 4.5,   // Rigidbody2D gravityScale 4.5
-    jumpForce: 20,         // BirdScript.jumpForce
-    pipeSpeed: 5,          // PipeMoveScript.moveSpeed
-    spawnRate: 2,          // PipeSpawnScript.spawnRate (giây)
+    gravity: 9.81 * 5.2,   // Unity: gravityScale 4.5 – nặng hơn chút cho nhanh nhịp
+    jumpForce: 21,         // Unity: 20
+    pipeSpeed: 7,          // Unity: 5 – tốc độ ban đầu
+    speedUp: 0.12,         // mỗi điểm tăng thêm tốc độ...
+    maxSpeed: 11,          // ...tới tối đa
+    pipeSpacing: 13,       // khoảng cách giữa 2 ống (đơn vị), giữ cố định khi tăng tốc
     heightOffset: 6,       // Unity đang để 1 – tăng lên cho thú vị hơn
     pipeW: 5.33, pipeH: 21.875,
-    gapHalf: 6.49,         // khe hở giữa Top Pipe (y 16.48) và Bottom Pipe (y -18.38)
+    gapHalf: 5.8,          // Unity: 6.49 – khe hẹp hơn
     hitW: 4.9,             // hộp va chạm ống hơi hẹp hơn hình một chút
-    birdW: 4.46, birdH: 5.2,
-    birdR: 1.79, birdOffX: -0.07, birdOffY: -0.48,  // CircleCollider2D
-    wingW: 1.94, wingH: 2.04,
+    birdR: 1.75,           // bán kính thân chim (vẽ)
+    hitR: 1.55,            // bán kính va chạm (nhỏ hơn hình một chút cho công bằng)
   };
+  const pipeSpeed = () => Math.min(CFG.maxSpeed, CFG.pipeSpeed + score * CFG.speedUp);
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -127,7 +129,7 @@
 
   // ---- Ảnh -----------------------------------------------------------------
   const IMG = {};
-  const names = ['birdbody', 'birdwingup', 'birdwingdown', 'cloud', 'pipe'];
+  const names = ['cloud', 'pipe'];
   let loaded = 0;
   names.forEach(n => {
     const img = new Image();
@@ -185,13 +187,14 @@
 
   // ---- Trạng thái game -----------------------------------------------------
   let state = 'ready';     // ready | play | over
-  let bird, pipes, clouds, score, spawnTimer, overAt, flapAnim, time = 0, shake = 0, flash = 0;
+  let bird, pipes, clouds, score = 0, spawnDist, overAt, flapAnim, time = 0, shake = 0, flash = 0;
+  let wingT = 0, wingA = 0;
 
   function reset() {
     bird = { x: birdX(), y: 0.45, vy: 0, rot: 0 };
     pipes = [];
     score = 0;
-    spawnTimer = 0;
+    spawnDist = 0;
     flapAnim = 0;
     scoreEl.textContent = '0';
     if (!clouds) {
@@ -226,7 +229,7 @@
 
   function flap() {
     bird.vy = CFG.jumpForce;
-    flapAnim = 0.18;
+    flapAnim = 0.28;
     sfx.flap();
   }
 
@@ -268,6 +271,11 @@
     if (shake > 0) shake -= dt;
     if (flash > 0) flash -= dt * 4;
 
+    // Cánh: vỗ nhanh khi vừa nhảy / đang chờ, lượn khi rơi, cụp khi thua
+    if (state === 'over') wingA += (0.6 - wingA) * Math.min(1, dt * 8);
+    else if (flapAnim > 0 || state === 'ready') { wingT += dt * (state === 'ready' ? 14 : 30); wingA = Math.sin(wingT) * 0.75; }
+    else wingA += (-0.25 - wingA) * Math.min(1, dt * 10);
+
     const moving = state !== 'over';
     for (const c of clouds) {
       if (moving) c.x -= c.speed * dt;
@@ -276,8 +284,7 @@
 
     if (state === 'ready') {
       bird.y = 0.45 + Math.sin(time * 3) * 0.6;
-      bird.rot = 0;
-      if (Math.sin(time * 6) > 0.6) flapAnim = 0.05;
+      bird.rot = Math.cos(time * 3) * 6;
       return;
     }
 
@@ -289,17 +296,17 @@
 
     if (state !== 'play') return;
 
-    // Sinh ống
-    spawnTimer += dt;
-    if (spawnTimer >= CFG.spawnRate) {
-      spawnTimer = 0;
-      spawnPipe(viewW / 2 + CFG.pipeW);
+    // Sinh ống theo quãng đường để khoảng cách giữa các ống luôn đều khi tăng tốc
+    const v = pipeSpeed();
+    const lastPipe = pipes[pipes.length - 1];
+    if (!lastPipe || lastPipe.x <= viewW / 2 + CFG.pipeW - CFG.pipeSpacing) {
+      spawnPipe(lastPipe ? lastPipe.x + CFG.pipeSpacing : viewW / 2 + CFG.pipeW);
     }
 
-    const bx = bird.x + CFG.birdOffX, by = bird.y + CFG.birdOffY, r = CFG.birdR;
+    const bx = bird.x, by = bird.y, r = CFG.hitR;
     const hw = CFG.hitW / 2;
     for (const p of pipes) {
-      p.x -= CFG.pipeSpeed * dt;
+      p.x -= v * dt;
       // Ăn điểm khi qua vùng "Middle"
       if (!p.scored && p.x < bird.x) {
         p.scored = true; score++;
@@ -321,6 +328,84 @@
   // ---- Vẽ ------------------------------------------------------------------
   function drawImg(img, x, y, w, h) {
     if (img.complete && img.naturalWidth) ctx.drawImage(img, sx(x - w / 2), sy(y + h / 2), w * scale, h * scale);
+  }
+
+  // ---- Chim tự vẽ bằng canvas (đơn vị Unity, trục y hướng xuống) -----------
+  const INK = '#1c0633';
+  function blob(fn, fill, line = 0.16) {
+    ctx.beginPath(); fn(); ctx.fillStyle = fill; ctx.fill();
+    if (line) { ctx.lineWidth = line; ctx.strokeStyle = INK; ctx.stroke(); }
+  }
+  function drawBird() {
+    const R = CFG.birdR, dead = state === 'over';
+    ctx.save();
+    ctx.translate(sx(bird.x), sy(bird.y));
+    ctx.scale(scale, scale);
+    ctx.rotate(-bird.rot * Math.PI / 180);
+    ctx.lineJoin = ctx.lineCap = 'round';
+
+    // Đuôi
+    ctx.save();
+    ctx.translate(-R * 0.85, 0.15);
+    ctx.rotate(Math.sin(time * 9) * 0.08);
+    [[-0.45, '#16808f'], [0, '#1b9aab'], [0.45, '#16808f']].forEach(([a, c]) => {
+      ctx.save(); ctx.rotate(a);
+      blob(() => ctx.ellipse(-0.55, 0, 0.75, 0.3, 0, 0, Math.PI * 2), c);
+      ctx.restore();
+    });
+    ctx.restore();
+
+    // Mào
+    [[-0.35, -0.25], [0.05, 0.15]].forEach(([dx, a]) => {
+      ctx.save(); ctx.translate(dx, -R * 0.92); ctx.rotate(a);
+      blob(() => ctx.ellipse(0, -0.35, 0.22, 0.5, 0, 0, Math.PI * 2), '#ff6b9a');
+      ctx.restore();
+    });
+
+    // Thân
+    const g = ctx.createRadialGradient(-0.5, -0.7, 0.2, 0, 0, R);
+    g.addColorStop(0, '#8ff2e8'); g.addColorStop(0.55, '#36c9c6'); g.addColorStop(1, '#1d9bb0');
+    blob(() => ctx.arc(0, 0, R, 0, Math.PI * 2), g, 0.2);
+
+    // Bụng
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, R - 0.1, 0, Math.PI * 2); ctx.clip();
+    blob(() => ctx.ellipse(0.35, 0.85, 1.25, 0.95, -0.2, 0, Math.PI * 2), '#fff4dc', 0);
+    ctx.restore();
+
+    // Má hồng
+    ctx.globalAlpha = 0.55;
+    blob(() => ctx.ellipse(0.55, 0.35, 0.32, 0.2, 0, 0, Math.PI * 2), '#ff7aa2', 0);
+    ctx.globalAlpha = 1;
+
+    // Mắt
+    const ex = 0.6, ey = -0.45;
+    if (dead) {
+      ctx.lineWidth = 0.17; ctx.strokeStyle = INK; ctx.beginPath();
+      ctx.moveTo(ex - 0.32, ey - 0.32); ctx.lineTo(ex + 0.32, ey + 0.32);
+      ctx.moveTo(ex + 0.32, ey - 0.32); ctx.lineTo(ex - 0.32, ey + 0.32); ctx.stroke();
+    } else {
+      blob(() => ctx.ellipse(ex, ey, 0.55, 0.62, 0, 0, Math.PI * 2), '#fff', 0.15);
+      const look = Math.max(-0.15, Math.min(0.15, -bird.vy * 0.01));
+      blob(() => ctx.arc(ex + 0.18, ey + look, 0.3, 0, Math.PI * 2), INK, 0);
+      blob(() => ctx.arc(ex + 0.27, ey + look - 0.12, 0.1, 0, Math.PI * 2), '#fff', 0);
+    }
+
+    // Mỏ (há ra khi vỗ cánh)
+    const open = flapAnim > 0 ? 0.18 : 0.04;
+    ctx.save(); ctx.translate(R - 0.15, 0.12);
+    blob(() => { ctx.moveTo(0, -0.32); ctx.quadraticCurveTo(0.95, -0.2 - open, 0.85, 0.02 - open); ctx.lineTo(0, 0.02 - open * 0.3); ctx.closePath(); }, '#ffb020', 0.14);
+    blob(() => { ctx.moveTo(0, 0.04 + open * 0.3); ctx.lineTo(0.7, 0.06 + open); ctx.quadraticCurveTo(0.45, 0.36 + open, 0, 0.3); ctx.closePath(); }, '#f28a0e', 0.14);
+    ctx.restore();
+
+    // Cánh (xoay quanh vai)
+    ctx.save(); ctx.translate(-0.35, 0.15); ctx.rotate(wingA);
+    blob(() => ctx.ellipse(-0.55, 0, 0.95, 0.55, 0.25, 0, Math.PI * 2), '#1b9aab', 0.16);
+    ctx.globalAlpha = 0.35;
+    blob(() => ctx.ellipse(-0.45, -0.12, 0.55, 0.22, 0.25, 0, Math.PI * 2), '#bff8f2', 0);
+    ctx.restore();
+
+    ctx.restore();
   }
 
   function render() {
@@ -352,15 +437,7 @@
       ctx.restore();
     }
 
-    // Chim
-    ctx.save();
-    ctx.translate(sx(bird.x), sy(bird.y));
-    ctx.rotate(-bird.rot * Math.PI / 180);
-    ctx.translate(-sx(bird.x), -sy(bird.y));
-    drawImg(IMG.birdbody, bird.x, bird.y, CFG.birdW, CFG.birdH);
-    const wing = flapAnim > 0 ? IMG.birdwingup : IMG.birdwingdown;
-    drawImg(wing, bird.x - 1.15, bird.y - 0.75, CFG.wingW, CFG.wingH);
-    ctx.restore();
+    drawBird();
 
     ctx.restore();
 
